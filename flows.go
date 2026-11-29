@@ -158,36 +158,6 @@ func nodeKey(relFile, name string) string {
 	return relFile + ":" + name
 }
 
-// fileContentsCache reads files in parallel and returns a map of absPath → lines.
-type fileCache struct {
-	mu    sync.RWMutex
-	lines map[string][]string
-}
-
-func newFileCache() *fileCache {
-	return &fileCache{lines: make(map[string][]string)}
-}
-
-func (fc *fileCache) load(absPath string) []string {
-	fc.mu.RLock()
-	if lines, ok := fc.lines[absPath]; ok {
-		fc.mu.RUnlock()
-		return lines
-	}
-	fc.mu.RUnlock()
-
-	data, err := os.ReadFile(absPath)
-	if err != nil {
-		return nil
-	}
-	lines := strings.Split(string(data), "\n")
-
-	fc.mu.Lock()
-	fc.lines[absPath] = lines
-	fc.mu.Unlock()
-	return lines
-}
-
 // BuildCallGraph builds a symbol-level call graph for a project.
 func BuildCallGraph(root string, files []string) *CallGraph {
 	absRoot, _ := filepath.Abs(root)
@@ -249,7 +219,6 @@ func BuildCallGraph(root string, files []string) *CallGraph {
 	}
 
 	// Step 4: Build call edges by scanning function bodies
-	fc := newFileCache()
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 32)
@@ -262,10 +231,13 @@ func BuildCallGraph(root string, files []string) *CallGraph {
 			defer func() { <-sem }()
 
 			rel := relPath(absFile)
-			lines := fc.load(absFile)
-			if lines == nil {
+			data, err := os.ReadFile(absFile)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
 				return
 			}
+
+			lines := strings.Split(string(data), "\n")
 
 			// Collect candidate symbols from imported files + same file
 			importedFiles := make(map[string]bool)

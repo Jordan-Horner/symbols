@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -571,32 +570,9 @@ func handleChanged(args json.RawMessage) mcpToolResult {
 		return errResult("invalid root: " + err.Error())
 	}
 
-	gitArgs := []string{"diff", "--name-only"}
-	if p.Staged {
-		gitArgs = append(gitArgs, "--cached")
-	}
-	if p.Ref != "" {
-		gitArgs = append(gitArgs, p.Ref)
-	}
-
-	cmd := exec.Command("git", gitArgs...)
-	cmd.Dir = absRoot
-	out, gitErr := cmd.Output()
-	if gitErr != nil {
-		return errResult("git diff failed: " + gitErr.Error())
-	}
-
-	var changedFiles []string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		abs := filepath.Join(absRoot, line)
-		ext := strings.ToLower(filepath.Ext(abs))
-		if sourceExts[ext] {
-			changedFiles = append(changedFiles, abs)
-		}
+	changedFiles, err := changedSourceFiles(absRoot, p.Staged, p.Ref)
+	if err != nil {
+		return errResult(err.Error())
 	}
 
 	if len(changedFiles) == 0 {

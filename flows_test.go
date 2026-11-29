@@ -214,11 +214,11 @@ func TestNameMultiplierNeutral(t *testing.T) {
 func TestScoreEntrypointsExcludesTests(t *testing.T) {
 	cg := &CallGraph{
 		Nodes: map[string]*SymbolNode{
-			"app.py:handle":               {File: "app.py", Name: "handle", Kind: "function", Exported: true},
+			"app.py:handle":                 {File: "app.py", Name: "handle", Kind: "function", Exported: true},
 			"tests/test_app.py:test_handle": {File: "tests/test_app.py", Name: "test_handle", Kind: "function", Exported: true},
 		},
 		Callees: map[string][]string{
-			"app.py:handle":               {"app.py:helper"},
+			"app.py:handle":                 {"app.py:helper"},
 			"tests/test_app.py:test_handle": {"app.py:handle"},
 		},
 		Callers: map[string][]string{
@@ -257,17 +257,17 @@ func newTestCG() *CallGraph {
 	// A -> B -> C -> D -> E (linear chain of 5, in different dirs for CrossDir)
 	cg := &CallGraph{
 		Nodes: map[string]*SymbolNode{
-			"api/a.py:start":     {File: "api/a.py", Name: "start", Kind: "function", Line: 1, Exported: true},
-			"svc/b.py:step1":     {File: "svc/b.py", Name: "step1", Kind: "function", Line: 1},
-			"svc/c.py:step2":     {File: "svc/c.py", Name: "step2", Kind: "function", Line: 1},
-			"repo/d.py:step3":    {File: "repo/d.py", Name: "step3", Kind: "function", Line: 1},
-			"repo/e.py:finish":   {File: "repo/e.py", Name: "finish", Kind: "function", Line: 1},
+			"api/a.py:start":   {File: "api/a.py", Name: "start", Kind: "function", Line: 1, Exported: true},
+			"svc/b.py:step1":   {File: "svc/b.py", Name: "step1", Kind: "function", Line: 1},
+			"svc/c.py:step2":   {File: "svc/c.py", Name: "step2", Kind: "function", Line: 1},
+			"repo/d.py:step3":  {File: "repo/d.py", Name: "step3", Kind: "function", Line: 1},
+			"repo/e.py:finish": {File: "repo/e.py", Name: "finish", Kind: "function", Line: 1},
 		},
 		Callees: map[string][]string{
-			"api/a.py:start":   {"svc/b.py:step1"},
-			"svc/b.py:step1":   {"svc/c.py:step2"},
-			"svc/c.py:step2":   {"repo/d.py:step3"},
-			"repo/d.py:step3":  {"repo/e.py:finish"},
+			"api/a.py:start":  {"svc/b.py:step1"},
+			"svc/b.py:step1":  {"svc/c.py:step2"},
+			"svc/c.py:step2":  {"repo/d.py:step3"},
+			"repo/d.py:step3": {"repo/e.py:finish"},
 		},
 		Callers: map[string][]string{
 			"svc/b.py:step1":   {"api/a.py:start"},
@@ -365,10 +365,10 @@ func TestTraceBranching(t *testing.T) {
 	// A calls B and C, both call D
 	cg := &CallGraph{
 		Nodes: map[string]*SymbolNode{
-			"a.py:entry":  {File: "a.py", Name: "entry", Kind: "function", Line: 1},
-			"b.py:left":   {File: "b.py", Name: "left", Kind: "function", Line: 1},
-			"c.py:right":  {File: "c.py", Name: "right", Kind: "function", Line: 1},
-			"d.py:merge":  {File: "d.py", Name: "merge", Kind: "function", Line: 1},
+			"a.py:entry": {File: "a.py", Name: "entry", Kind: "function", Line: 1},
+			"b.py:left":  {File: "b.py", Name: "left", Kind: "function", Line: 1},
+			"c.py:right": {File: "c.py", Name: "right", Kind: "function", Line: 1},
+			"d.py:merge": {File: "d.py", Name: "merge", Kind: "function", Line: 1},
 		},
 		Callees: map[string][]string{
 			"a.py:entry": {"b.py:left", "c.py:right"},
@@ -532,5 +532,23 @@ def save_order(order):
 	}
 	if !foundDeep {
 		t.Error("expected at least one flow with 3+ steps")
+	}
+}
+
+func TestCommunitiesHaveStableLookupIDs(t *testing.T) {
+	graph, _ := buildTestCallGraph(t, map[string]string{
+		"équipe/one.py": "def alpha(): return bravo()\ndef bravo(): return charlie()\ndef charlie(): return alpha()\n",
+		"équipe/two.py": "def delta(): return echoing()\ndef echoing(): return foxtrot()\ndef foxtrot(): return delta()\n",
+	})
+	for range 5 {
+		groups := DetectCommunities(graph, 1)
+		if len(groups.Communities) != 2 {
+			t.Fatalf("expected two disjoint groups, got %+v", groups)
+		}
+		for i, group := range groups.Communities {
+			if group.Label != "Équipe" || FindCommunity(groups, group.ID) != &groups.Communities[i] {
+				t.Fatalf("incorrect label or ambiguous ID: %+v", group)
+			}
+		}
 	}
 }

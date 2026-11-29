@@ -530,6 +530,33 @@ func cmdExports(args []string) {
 	}
 }
 
+// Use NUL delimiters so Git emits the original filename bytes on every OS.
+func changedSourceFiles(root string, staged bool, ref string) ([]string, error) {
+	args := []string{"diff", "--name-only", "--relative", "-z"}
+	if staged {
+		args = append(args, "--cached")
+	}
+	if ref != "" {
+		if strings.HasPrefix(ref, "-") {
+			return nil, fmt.Errorf("invalid git ref %q", ref)
+		}
+		args = append(args, ref)
+	}
+	cmd := exec.Command("git", append(args, "--", ".")...)
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git diff failed: %w", err)
+	}
+	var files []string
+	for name := range strings.SplitSeq(string(out), "\x00") {
+		if sourceExts[strings.ToLower(filepath.Ext(name))] {
+			files = append(files, filepath.Join(root, filepath.FromSlash(name)))
+		}
+	}
+	return files, nil
+}
+
 func cmdChanged(args []string) {
 	fs := flag.NewFlagSet("changed", flag.ExitOnError)
 	fs.Usage = func() {
@@ -552,34 +579,10 @@ func cmdChanged(args []string) {
 		changedRoot = findProjectRoot(".")
 	}
 
-	// Build git diff command
-	gitArgs := []string{"diff", "--name-only"}
-	if *staged {
-		gitArgs = append(gitArgs, "--cached")
-	}
-	if *ref != "" {
-		gitArgs = append(gitArgs, *ref)
-	}
-
-	cmd := exec.Command("git", gitArgs...)
-	cmd.Dir = changedRoot
-	out, err := cmd.Output()
+	changedFiles, err := changedSourceFiles(changedRoot, *staged, *ref)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "git diff failed: %v\n", err)
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
-	}
-
-	var changedFiles []string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		abs := filepath.Join(changedRoot, line)
-		ext := strings.ToLower(filepath.Ext(abs))
-		if sourceExts[ext] {
-			changedFiles = append(changedFiles, abs)
-		}
 	}
 
 	if len(changedFiles) == 0 {

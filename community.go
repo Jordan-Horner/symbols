@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // ── Data structures ────────────────────────────────────────────────────────
@@ -300,7 +302,7 @@ func DetectCommunities(cg *CallGraph, resolution float64) *CommunitiesResult {
 			continue
 		}
 		sort.Strings(members)
-		c := buildCommunity(members, cg, comm)
+		c := buildCommunity(members, cg)
 		communities = append(communities, c)
 	}
 
@@ -312,6 +314,22 @@ func DetectCommunities(cg *CallGraph, resolution float64) *CommunitiesResult {
 		return communities[i].MemberCount > communities[j].MemberCount
 	})
 
+	ids := make(map[int]string)
+	used := make(map[string]bool)
+	for i := range communities {
+		c := &communities[i]
+		base := c.ID
+		for suffix := 2; used[strings.ToLower(c.ID)]; suffix++ {
+			c.ID = fmt.Sprintf("%s_%d", base, suffix)
+		}
+		used[strings.ToLower(c.ID)] = true
+		ids[comm[c.Members[0]]] = c.ID
+	}
+	for i := range communities {
+		c := &communities[i]
+		c.Connections = communityConnections(c.Members, cg, comm, ids)
+	}
+
 	return &CommunitiesResult{
 		TotalCommunities: len(communities),
 		TotalSymbols:     len(g.nodes),
@@ -320,7 +338,7 @@ func DetectCommunities(cg *CallGraph, resolution float64) *CommunitiesResult {
 	}
 }
 
-func buildCommunity(members []string, cg *CallGraph, comm map[string]int) Community {
+func buildCommunity(members []string, cg *CallGraph) Community {
 	id, label := labelCommunity(members, cg.Nodes)
 
 	// Collect unique files
@@ -342,9 +360,6 @@ func buildCommunity(members []string, cg *CallGraph, comm map[string]int) Commun
 	// Compute cohesion
 	cohesion := communityCohesion(members, cg)
 
-	// Compute connections to other communities
-	connections := communityConnections(members, cg, comm)
-
 	return Community{
 		ID:          id,
 		Label:       label,
@@ -353,7 +368,6 @@ func buildCommunity(members []string, cg *CallGraph, comm map[string]int) Commun
 		Files:       files,
 		Entrypoints: entrypoints,
 		Cohesion:    math.Round(cohesion*100) / 100,
-		Connections: connections,
 	}
 }
 
@@ -414,7 +428,7 @@ func labelCommunity(members []string, nodes map[string]*SymbolNode) (string, str
 			words := strings.Fields(label)
 			for i, w := range words {
 				if len(w) > 0 {
-					words[i] = strings.ToUpper(w[:1]) + w[1:]
+					words[i] = upperFirst(w)
 				}
 			}
 			return strings.ReplaceAll(id, "/", "_"), strings.Join(words, " ")
@@ -423,10 +437,15 @@ func labelCommunity(members []string, nodes map[string]*SymbolNode) (string, str
 
 	// Fallback: common function name prefix
 	if prefix := commonPrefix(members, nodes); prefix != "" {
-		return prefix, strings.ToUpper(prefix[:1]) + prefix[1:]
+		return prefix, upperFirst(prefix)
 	}
 
 	return fmt.Sprintf("community_%d", len(members)), fmt.Sprintf("Community %d", len(members))
+}
+
+func upperFirst(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
 }
 
 func commonPrefix(members []string, nodes map[string]*SymbolNode) string {
@@ -556,7 +575,7 @@ func communityEntrypoints(members []string, cg *CallGraph) []string {
 
 // ── Inter-community connections ────────────────────────────────────────────
 
-func communityConnections(members []string, cg *CallGraph, comm map[string]int) []CommunityEdge {
+func communityConnections(members []string, cg *CallGraph, comm map[string]int, ids map[int]string) []CommunityEdge {
 	if len(members) == 0 {
 		return nil
 	}
@@ -573,30 +592,11 @@ func communityConnections(members []string, cg *CallGraph, comm map[string]int) 
 		}
 	}
 
-	// Build community ID → label lookup (approximate from node keys)
-	commLabel := make(map[int]string)
-	for _, key := range slices.Sorted(maps.Keys(comm)) {
-		c := comm[key]
-		if _, ok := commLabel[c]; !ok {
-			node := cg.Nodes[key]
-			if node != nil {
-				dir := path.Dir(node.File)
-				parts := strings.Split(dir, "/")
-				for i := len(parts) - 1; i >= 0; i-- {
-					if !genericDirs[parts[i]] && parts[i] != "" {
-						commLabel[c] = parts[i]
-						break
-					}
-				}
-			}
-		}
-	}
-
 	var edges []CommunityEdge
 	for c, count := range edgeCounts {
-		label := commLabel[c]
+		label := ids[c]
 		if label == "" {
-			label = fmt.Sprintf("community_%d", c)
+			continue
 		}
 		edges = append(edges, CommunityEdge{Community: label, EdgeCount: count})
 	}
