@@ -6,13 +6,13 @@
     "url": "https://github.com/Jordan-Horner/symbols",
     "source": "github"
   },
-  "version": "1.0.4",
+  "version": "1.0.5",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/Jordan-Horner/symbols/releases/download/v1.0.4/syms_darwin_arm64.tar.gz",
-      "version": "1.0.4",
-      "fileSha256": "b98feb1079315ee4e06d64d12d828cb44dbdc04d7996a00190c52a8487999328",
+      "identifier": "https://github.com/Jordan-Horner/symbols/releases/download/v1.0.5/syms_darwin_arm64.tar.gz",
+      "version": "1.0.5",
+      "fileSha256": "ff0242ddc595364a42ce682067a3e514f455b19bc2b943bbc358af0171101e5a",
       "transport": {
         "type": "stdio"
       },
