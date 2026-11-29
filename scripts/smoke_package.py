@@ -24,8 +24,13 @@ def smoke(archive):
         for client, config in [("codex", ".agents"), ("claude", ".claude")]:
             for _ in range(2):
                 subprocess.run([exe, "install", client], env=env, check=True)
-            skill = (home / config / "skills/syms-first/SKILL.md").read_text()
-            assert "escalate to GitNexus" in skill
+            skill = home / config / "skills/syms-first/SKILL.md"
+            original = skill.read_bytes()
+            assert b"escalate to GitNexus" in original
+            customized = original + b"\nInspect the team handoff before changing shared code.\n"
+            skill.write_bytes(customized)
+            subprocess.run([exe, "install", client], env=env, check=True)
+            assert skill.read_bytes() == customized
         installed = home / ".local/share/syms/bin" / name
         assert hashlib.sha256(installed.read_bytes()).digest() == hashlib.sha256(exe.read_bytes()).digest()
         project = root / "example project"
