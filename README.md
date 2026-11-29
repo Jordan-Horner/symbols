@@ -424,7 +424,7 @@ claude mcp add --scope user syms -- "/absolute/path/to/syms" mcp
 
 ## Project root detection
 
-For `deps`, `dependents`, `impact`, and `graph`, the tool auto-detects the project root by walking up the directory tree looking for `.git`, `package.json`, or `pyproject.toml`. Override with `--root`:
+For `deps`, `dependents`, `impact`, and `graph`, the tool auto-detects the project root by walking up the directory tree looking for the nearest `.git`, `package.json`, `pyproject.toml`, `tsconfig.json`, or `jsconfig.json`. Override with `--root`:
 
 ```sh
 syms deps src/app.py --root /path/to/project
