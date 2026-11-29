@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import argparse
+import hashlib
 import json
 import re
 import sys
@@ -26,6 +28,19 @@ def main() -> None:
     cli_version = read_main_version(main_go)
     data = json.loads(server_json.read_text(encoding="utf-8"))
 
+    parser = argparse.ArgumentParser(description="Prepare registry metadata from the actual release archive")
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--tag")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    if args.tag and args.tag != f"v{cli_version}":
+        fail(f"tag {args.tag} differs from CLI version {cli_version}")
+    if args.archive.name != "syms_darwin_arm64.tar.gz":
+        fail("expected syms_darwin_arm64.tar.gz")
+    data["version"] = cli_version
+    pkg = data["packages"][0]
+    pkg.update(version=cli_version, fileSha256=hashlib.sha256(args.archive.read_bytes()).hexdigest(),
+               identifier=f"https://github.com/Jordan-Horner/symbols/releases/download/v{cli_version}/{args.archive.name}")
     server_version = data.get("version", "")
     if server_version != cli_version:
         fail(f"server.json version ({server_version}) != main.go version ({cli_version})")
@@ -58,6 +73,8 @@ def main() -> None:
     if not re.fullmatch(r"[0-9a-f]{64}", sha):
         fail("packages[0].fileSha256 must be 64 lowercase hex chars")
 
+    if args.output:
+        args.output.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"release-metadata check passed for version {cli_version}")
 
 

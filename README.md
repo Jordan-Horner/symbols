@@ -83,37 +83,18 @@ syms mcp                      # run as MCP server for AI tools
 
 ## Install
 
-### Option 1: Build from source
+Download the archive for your OS and processor from the [GitHub release](https://github.com/Jordan-Horner/symbols/releases). The companion installer is available in builds from this branch and releases starting with v1.0.4. Extract the archive, open a terminal in the extracted folder, and run the command for each client you use.
 
-```sh
-git clone https://github.com/Jordan-Horner/symbols.git
-cd symbols
-go build -o syms .
-sudo mv syms /usr/local/bin/
-```
+| Client | macOS or Linux | Windows PowerShell |
+|---|---|---|
+| Codex | `./syms install codex` | `.\syms.exe install codex` |
+| Claude Code | `./syms install claude` | `.\syms.exe install claude` |
 
-**Requirements:** Go 1.26+
+The installer copies the executable into `~/.local/share/syms/bin` and installs a personal `syms-first` skill. Start a new agent session. The skill provides the absolute executable path, so the agent can run syms without a PATH change or MCP configuration. To use the CLI yourself, add that bin directory to PATH. You can also register the installed executable as an MCP server using the commands below.
 
-### Option 2: Direct installation (Linux/macOS)
+The skill directs both clients to read project docs, use syms against the working tree, and escalate unresolved call-path or symbol-impact questions to GitNexus when a current index is available. If GitNexus is unavailable, the agent checks the relevant source. MCP clients receive the same guidance at initialization.
 
-```sh
-# Install directly to /usr/local/bin
-curl -L https://github.com/Jordan-Horner/symbols/releases/latest/download/syms-$(uname -s)-$(uname -m) -o /usr/local/bin/syms
-chmod +x /usr/local/bin/syms
-```
-
-### Option 3: Homebrew (macOS)
-
-```sh
-brew tap Jordan-Horner/tap
-brew install syms
-```
-
-### Verify installation
-
-```sh
-syms --version
-```
+To build from source, install Go (see `go.mod`) and a C/C++ toolchain. With CGO enabled, run `go build -o syms .` on macOS/Linux or `go build -o syms.exe .` on Windows. Then use the corresponding install command above.
 
 ## Language support
 
@@ -389,6 +370,9 @@ Exposes all functionality as MCP tools over stdio (JSON-RPC 2.0):
 | `syms_graph` | Project dependency graph |
 | `syms_exports` | Public/exported symbols |
 | `syms_changed` | File-level impact of current git changes |
+| `syms_flows` / `syms_trace` | Infer project execution flows or trace from one symbol |
+| `syms_communities` / `syms_community` | Group related symbols and inspect a group |
+| `syms_rename` | Preview whole-word replacements. Applying also changes matching comments, strings and unrelated identifiers. Each file is replaced individually. An error reports the point where the operation stopped. |
 
 `syms_list` and `syms_search` accept optional `kinds: string[]` arguments to filter symbol kinds.
 `syms_list` and `syms_search` also accept optional `include_ranges: boolean` for start/end line+column metadata (off by default).
@@ -415,25 +399,12 @@ Create `.mcp.json` in your project root:
 
 Commit this file so your team gets the symbols server automatically.
 
-**Global (all projects)**:
+For user-wide MCP registration, substitute the installed executable path printed by the installer. Start a new session after registration.
 
-Create or edit `~/.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "symbols": {
-      "command": "syms",
-      "args": ["mcp"]
-    }
-  }
-}
+```sh
+codex mcp add syms -- "/absolute/path/to/syms" mcp
+claude mcp add --scope user syms -- "/absolute/path/to/syms" mcp
 ```
-
-After configuration:
-1. Restart Claude Code
-2. When prompted, approve the `symbols` MCP server
-3. Claude Code will now have access to code intelligence tools in all your projects
 
 ## How it works
 

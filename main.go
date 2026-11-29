@@ -643,15 +643,226 @@ func cmdChanged(args []string) {
 	}
 }
 
+// ── Flows / Trace ──────────────────────────────────────────────────────────
+
+func cmdFlows(args []string) {
+	fs := flag.NewFlagSet("flows", flag.ExitOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "syms flows - Detect execution flows through the codebase")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Usage: syms flows [--root DIR] [--limit N] [--depth N] [--json] [--pretty] [dir]")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Flags:")
+		fs.PrintDefaults()
+	}
+	root := fs.String("root", "", "Project root (auto-detected if omitted)")
+	limit := fs.Int("limit", 75, "Maximum number of flows to output")
+	depth := fs.Int("depth", 10, "Maximum trace depth")
+	jsonOut := fs.Bool("json", false, "JSON output")
+	pretty := fs.Bool("pretty", false, "Pretty-print JSON output (with --json)")
+	positional := parseFlags(args, fs)
+
+	dir := "."
+	if len(positional) > 0 {
+		dir = positional[0]
+	}
+
+	flowRoot := *root
+	if flowRoot == "" {
+		flowRoot = findProjectRoot(dir)
+	}
+	files := collectFiles([]string{flowRoot}, true)
+	result := DetectFlows(flowRoot, files, *depth, *limit)
+
+	if *jsonOut {
+		printJSON(result, *pretty)
+	} else {
+		fmt.Print(FormatFlowsText(result))
+	}
+}
+
+func cmdTrace(args []string) {
+	fs := flag.NewFlagSet("trace", flag.ExitOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "syms trace - Trace execution flow from a specific symbol")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Usage: syms trace [--root DIR] [--depth N] [--json] [--pretty] <symbol>")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Flags:")
+		fs.PrintDefaults()
+	}
+	root := fs.String("root", "", "Project root (auto-detected if omitted)")
+	depth := fs.Int("depth", 10, "Maximum trace depth")
+	tree := fs.Bool("tree", false, "Output as merged tree instead of flat flows")
+	jsonOut := fs.Bool("json", false, "JSON output")
+	pretty := fs.Bool("pretty", false, "Pretty-print JSON output (with --json)")
+	positional := parseFlags(args, fs)
+
+	if len(positional) == 0 {
+		fs.Usage()
+		os.Exit(1)
+	}
+	query := positional[0]
+
+	traceRoot := *root
+	if traceRoot == "" {
+		traceRoot = findProjectRoot(".")
+	}
+	files := collectFiles([]string{traceRoot}, true)
+	cg := BuildCallGraph(traceRoot, files)
+	flows := TraceSymbol(cg, query, *depth)
+
+	if *tree {
+		treeResult := BuildFlowTree(flows)
+		if *jsonOut {
+			printJSON(map[string]interface{}{
+				"query": query,
+				"tree":  treeResult,
+			}, *pretty)
+		} else {
+			fmt.Print(FormatFlowTree(query, treeResult))
+		}
+	} else if *jsonOut {
+		printJSON(map[string]interface{}{
+			"query": query,
+			"flows": flows,
+		}, *pretty)
+	} else {
+		fmt.Print(FormatTraceText(query, flows))
+	}
+}
+
+func cmdCommunities(args []string) {
+	fs := flag.NewFlagSet("communities", flag.ExitOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "syms communities - Detect functional communities via Louvain clustering")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Usage: syms communities [--root DIR] [--resolution N] [--json] [--pretty] [dir]")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Flags:")
+		fs.PrintDefaults()
+	}
+	root := fs.String("root", "", "Project root (auto-detected if omitted)")
+	resolution := fs.Float64("resolution", 0, "Louvain resolution (0 = auto: 1.0 small, 2.0 large)")
+	jsonOut := fs.Bool("json", false, "JSON output")
+	pretty := fs.Bool("pretty", false, "Pretty-print JSON output (with --json)")
+	positional := parseFlags(args, fs)
+
+	dir := "."
+	if len(positional) > 0 {
+		dir = positional[0]
+	}
+	commRoot := *root
+	if commRoot == "" {
+		commRoot = findProjectRoot(dir)
+	}
+	files := collectFiles([]string{commRoot}, true)
+	cg := BuildCallGraph(commRoot, files)
+	result := DetectCommunities(cg, *resolution)
+
+	if *jsonOut {
+		printJSON(result, *pretty)
+	} else {
+		fmt.Print(FormatCommunitiesText(*result))
+	}
+}
+
+func cmdCommunity(args []string) {
+	fs := flag.NewFlagSet("community", flag.ExitOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "syms community - Show details of a specific community")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Usage: syms community [--root DIR] [--json] [--pretty] <name>")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Flags:")
+		fs.PrintDefaults()
+	}
+	root := fs.String("root", "", "Project root (auto-detected if omitted)")
+	jsonOut := fs.Bool("json", false, "JSON output")
+	pretty := fs.Bool("pretty", false, "Pretty-print JSON output (with --json)")
+	positional := parseFlags(args, fs)
+
+	if len(positional) == 0 {
+		fs.Usage()
+		os.Exit(1)
+	}
+	name := positional[0]
+
+	commRoot := *root
+	if commRoot == "" {
+		commRoot = findProjectRoot(".")
+	}
+	files := collectFiles([]string{commRoot}, true)
+	cg := BuildCallGraph(commRoot, files)
+	result := DetectCommunities(cg, 0)
+	c := FindCommunity(result, name)
+
+	if c == nil {
+		fmt.Fprintf(os.Stderr, "Community %q not found\n", name)
+		os.Exit(1)
+	}
+
+	if *jsonOut {
+		printJSON(c, *pretty)
+	} else {
+		fmt.Print(FormatCommunityText(*c))
+	}
+}
+
+func cmdRename(args []string) {
+	fs := flag.NewFlagSet("rename", flag.ExitOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "syms rename - Rename a symbol across the codebase")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Usage: syms rename [--root DIR] [--apply] [--json] [--pretty] <old_name> <new_name>")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "By default, previews changes without writing (dry run).")
+		fmt.Fprintln(os.Stderr, "Use --apply to actually rename.")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Flags:")
+		fs.PrintDefaults()
+	}
+	root := fs.String("root", "", "Project root (auto-detected if omitted)")
+	apply := fs.Bool("apply", false, "Apply the rename (default is dry-run preview)")
+	jsonOut := fs.Bool("json", false, "JSON output")
+	pretty := fs.Bool("pretty", false, "Pretty-print JSON output (with --json)")
+	positional := parseFlags(args, fs)
+
+	if len(positional) < 2 {
+		fs.Usage()
+		os.Exit(1)
+	}
+	oldName := positional[0]
+	newName := positional[1]
+
+	renameRoot := *root
+	if renameRoot == "" {
+		renameRoot = findProjectRoot(".")
+	}
+	files := collectFiles([]string{renameRoot}, true)
+	result, err := Rename(renameRoot, files, oldName, newName, !*apply)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	if *jsonOut {
+		printJSON(result, *pretty)
+	} else {
+		fmt.Print(FormatRenameText(result))
+	}
+}
+
 // ── Main ────────────────────────────────────────────────────────────────────
 
-var version = "1.0.3"
+var version = "1.0.4"
 
 var subcommands = map[string]bool{
 	"list": true, "imports": true, "deps": true,
 	"dependents": true, "impact": true, "graph": true,
 	"search": true, "refs": true, "exports": true,
-	"changed": true, "mcp": true,
+	"changed": true, "mcp": true, "flows": true, "trace": true,
+	"install": true, "rename": true, "communities": true, "community": true,
 }
 
 func main() {
@@ -681,6 +892,12 @@ func main() {
 		fmt.Println("  refs         Definition and reference edges for a symbol")
 		fmt.Println("  exports      Show public API surface (exported symbols only)")
 		fmt.Println("  changed      Impact analysis for uncommitted changes")
+		fmt.Println("  flows        Detect execution flows through the codebase")
+		fmt.Println("  trace        Trace execution flow from a specific symbol")
+		fmt.Println("  rename       Rename a symbol across the codebase (dry-run by default)")
+		fmt.Println("  communities  Detect functional communities via Louvain clustering")
+		fmt.Println("  community    Show details of a specific community")
+		fmt.Println("  install      Install syms and its exploration skill for codex or claude")
 		fmt.Println("  mcp          Run as MCP server (stdio)")
 
 		os.Exit(1)
@@ -722,6 +939,33 @@ func main() {
 		cmdExports(rest)
 	case "changed":
 		cmdChanged(rest)
+	case "flows":
+		cmdFlows(rest)
+	case "trace":
+		cmdTrace(rest)
+	case "rename":
+		cmdRename(rest)
+	case "communities":
+		cmdCommunities(rest)
+	case "community":
+		cmdCommunity(rest)
+	case "install":
+		if len(rest) != 1 {
+			fmt.Fprintln(os.Stderr, "usage: syms install codex|claude")
+			os.Exit(1)
+		}
+		home, err := os.UserHomeDir()
+		if err == nil {
+			var exe string
+			exe, err = os.Executable()
+			if err == nil {
+				err = installAgent(rest[0], home, exe)
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case "mcp":
 		runMCP()
 	default:

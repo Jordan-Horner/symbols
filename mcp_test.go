@@ -49,6 +49,11 @@ func TestMCPTools(t *testing.T) {
 		"syms_graph",
 		"syms_exports",
 		"syms_changed",
+		"syms_flows",
+		"syms_trace",
+		"syms_communities",
+		"syms_community",
+		"syms_rename",
 	}
 	if len(tools) != len(expectedTools) {
 		t.Fatalf("expected %d tools, got %d", len(expectedTools), len(tools))

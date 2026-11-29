@@ -1,7 +1,7 @@
 package main
 
 import (
-	"bufio"
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -68,12 +68,10 @@ func FindSymbolEdges(root string, files []string, query string, opts ExtractionO
 			rel = filepath.ToSlash(r)
 		}
 
-		sc := bufio.NewScanner(strings.NewReader(string(data)))
-		sc.Buffer(make([]byte, 1024*1024), 1024*1024) // handle lines up to 1MB (minified JS)
 		line := 0
-		for sc.Scan() {
+		for raw := range bytes.SplitSeq(data, []byte("\n")) {
 			line++
-			txt := sc.Text()
+			txt := string(raw)
 			if !pat.MatchString(txt) {
 				continue
 			}
@@ -92,7 +90,6 @@ func FindSymbolEdges(root string, files []string, query string, opts ExtractionO
 				IsDefinition: isDef,
 			})
 		}
-		_ = sc.Err() // scanner errors (e.g. line > max buffer) silently skip the file
 	}
 
 	sort.Slice(defs, func(i, j int) bool {
