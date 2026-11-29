@@ -7,7 +7,7 @@ on:
   workflow_call:
 
 jobs:
-  test:
+  native:
     strategy:
       fail-fast: false
       matrix:
@@ -48,3 +48,13 @@ jobs:
         with:
           name: syms_${{ matrix.target }}
           path: syms_${{ matrix.target }}.*
+
+  test:
+    needs: native
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every native package to pass
+        env:
+          NATIVE_RESULT: ${{ needs.native.result }}
+        run: test "$NATIVE_RESULT" = success

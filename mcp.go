@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 )
@@ -81,7 +82,7 @@ type mcpContent struct {
 }
 
 type mcpToolResult struct {
-	Content           []mcpContent `json:"content,omitempty"`
+	Content           []mcpContent `json:"content"`
 	StructuredContent interface{}  `json:"structuredContent,omitempty"`
 	IsError           bool         `json:"isError,omitempty"`
 }
@@ -816,24 +817,12 @@ func jsonResult(v interface{}) mcpToolResult {
 	if isSlice(v) {
 		structured = map[string]interface{}{"items": v}
 	}
-	return mcpToolResult{StructuredContent: structured}
+	return mcpToolResult{Content: []mcpContent{}, StructuredContent: structured}
 }
 
 func isSlice(v interface{}) bool {
-	if v == nil {
-		return false
-	}
-	switch v.(type) {
-	case []interface{}:
-		return true
-	default:
-		// Use reflect-free approach: marshal and check first byte
-		data, err := json.Marshal(v)
-		if err != nil {
-			return false
-		}
-		return len(data) > 0 && data[0] == '['
-	}
+	kind := reflect.ValueOf(v).Kind()
+	return kind == reflect.Slice || kind == reflect.Array
 }
 
 // ── Server loop ─────────────────────────────────────────────────────────────

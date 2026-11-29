@@ -44,6 +44,7 @@ def smoke(archive):
         assert "GitNexus" in init["instructions"]
         assert {t["name"] for t in tools["tools"]} == {"syms_" + cmd for cmd in
                 "list exports imports deps dependents impact graph search refs changed flows trace rename communities community".split()}
+        assert isinstance(refs["content"], list)
         assert "sample.py" in json.dumps(refs["structuredContent"])
         subprocess.run([installed, "rename", "--root", project, "--apply", "hello", "welcome"], env=env, check=True)
         assert source.read_bytes() == b"def welcome():\r\n    return 1\r\n"
