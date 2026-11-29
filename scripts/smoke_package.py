@@ -20,7 +20,7 @@ def smoke(archive):
                    CLAUDE_CONFIG_DIR=str(home / ".claude"))
         if os.name == "nt":
             # A stock Windows install has no MinGW runtime DLLs on PATH.
-            env["PATH"] = str(Path(env["SystemRoot"]) / "System32")
+            env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
         for client, config in [("codex", ".agents"), ("claude", ".claude")]:
             for _ in range(2):
                 subprocess.run([exe, "install", client], env=env, check=True)
