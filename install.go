@@ -36,11 +36,11 @@ func installAgent(client, home, executable string) error {
 	skill := filepath.Join(skills, "syms-first", "SKILL.md")
 	const header = "---\nname: syms-first\ndescription: For code exploration, reference lookups, dependency analysis and change impact, use syms first and escalate unresolved questions to GitNexus when available.\n---\n\n"
 	content := []byte(header + workflow + "\nUse the syms MCP tools when configured. Otherwise run this installed executable in the project working directory:\n\n    " + bin + "\n")
-	old, err := os.ReadFile(skill)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	old, skillErr := os.ReadFile(skill)
+	if skillErr != nil && !errors.Is(skillErr, os.ErrNotExist) {
+		return skillErr
 	}
-	if err == nil && !bytes.HasPrefix(old, []byte(header)) {
+	if skillErr == nil && !bytes.HasPrefix(old, []byte(header)) {
 		return fmt.Errorf("existing skill at %s has different content", skill)
 	}
 	data, err := os.ReadFile(executable)
@@ -50,10 +50,15 @@ func installAgent(client, home, executable string) error {
 	if err := installFile(bin, data, 0755); err != nil {
 		return err
 	}
-	if err := installFile(skill, content, 0644); err != nil {
-		return err
+	if skillErr == nil && !bytes.Equal(old, content) {
+		fmt.Printf("Kept existing skill %s\n", skill)
+	} else {
+		if err := installFile(skill, content, 0644); err != nil {
+			return err
+		}
+		fmt.Printf("Installed %s\n", skill)
 	}
-	fmt.Printf("Installed %s\nInstalled %s\nStart a new %s session to load the skill.\n", bin, skill, client)
+	fmt.Printf("Installed %s\nStart a new %s session to load the skill.\n", bin, client)
 	return nil
 }
 

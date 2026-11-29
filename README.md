@@ -90,7 +90,7 @@ Download the archive for your OS and processor from the [GitHub release](https:/
 | Codex | `./syms install codex` | `.\syms.exe install codex` |
 | Claude Code | `./syms install claude` | `.\syms.exe install claude` |
 
-The installer copies the executable into `~/.local/share/syms/bin` and installs a personal `syms-first` skill. Start a new agent session. The skill provides the absolute executable path, so the agent can run syms without a PATH change or MCP configuration. To use the CLI yourself, add that bin directory to PATH. You can also register the installed executable as an MCP server using the commands below.
+The installer copies the executable into `~/.local/share/syms/bin` and installs a personal `syms-first` skill. Reinstalling updates the executable and preserves your edits to the installed skill. To refresh the bundled instructions, move your existing skill file aside and run the installer again. Start a new agent session. The skill provides the absolute executable path, so the agent can run syms without a PATH change or MCP configuration. To use the CLI yourself, add that bin directory to PATH. You can also register the installed executable as an MCP server using the commands below.
 
 The skill directs both clients to read project docs, use syms against the working tree, and escalate unresolved call-path or symbol-impact questions to GitNexus when a current index is available. If GitNexus is unavailable, the agent checks the relevant source. MCP clients receive the same guidance at initialization.
 
