@@ -1,63 +1,27 @@
 name: Release
-
 on:
   push:
-    tags:
-      - "v*"
-
-permissions:
-  contents: write
-
+    tags: ["v*"]
 jobs:
-  release-darwin:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-
-      - name: Check release metadata
-        run: python3 scripts/check_release_metadata.py
-
-      - name: Run tests
-        run: go test -race -count=1 -timeout 60s ./...
-
-      - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v7
-        with:
-          version: latest
-          args: release --clean
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  release-linux:
-    needs: release-darwin
+  packages:
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: packages
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
-
-      - uses: actions/setup-go@v6
+      - uses: actions/download-artifact@v4
         with:
-          go-version-file: go.mod
-
-      - name: Check release metadata
-        run: python3 scripts/check_release_metadata.py
-
-      - name: Run tests
-        run: go test -race -count=1 -timeout 60s ./...
-
-      - name: Build linux amd64
-        run: CGO_ENABLED=1 go build -o syms .
-
-      - name: Package linux amd64
-        run: tar czf syms_linux_amd64.tar.gz syms
-
-      - name: Upload to release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          path: dist
+          merge-multiple: true
+      - name: Prepare release and registry metadata
         run: |
-          gh release upload "${{ github.ref_name }}" syms_linux_amd64.tar.gz --clobber
+          python3 scripts/check_release_metadata.py dist/syms_darwin_arm64.tar.gz --tag "$GITHUB_REF_NAME" --output dist/server.json
+          cd dist
+          sha256sum *.tar.gz *.zip > checksums.txt
+      - name: Publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/*

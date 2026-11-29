@@ -1,0 +1,3 @@
+Read relevant project docs first. For structural questions start with syms against the current working tree. Use list, exports, and imports for one file, deps and dependents for import relationships, and impact or changed for file-level impact. Use search and refs to locate symbols. References and rename matches are textual. Review rename previews before applying edits.
+
+Stop once the question is answered. If syms leaves a question about callers, execution paths, or symbol-level impact unresolved, escalate to GitNexus when it is available and the repository index is current. If it is unavailable or stale, verify using targeted source reads and tests. Treat inferred flows and communities as leads to verify.

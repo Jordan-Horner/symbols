@@ -1,32 +1,60 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: linux_amd64 }
+          - { os: windows-latest, target: windows_amd64 }
+          - { os: macos-15, target: darwin_arm64 }
+          - { os: macos-15-intel, target: darwin_amd64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v6
-
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - run: go mod verify
+      - run: go test -race -count=1 -timeout 120s ./...
+      - run: go vet ./...
+      - name: Package native executable
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          test "$(go env GOOS)_$(go env GOARCH)" = "$TARGET"
+          if [[ "$TARGET" == windows_* ]]; then
+            go build -trimpath -ldflags="-linkmode external -extldflags -static" -o syms.exe .
+            7z a "syms_${TARGET}.zip" syms.exe LICENSE README.md
+          else
+            go build -trimpath -o syms .
+            tar czf "syms_${TARGET}.tar.gz" syms LICENSE README.md
+          fi
+      - name: Exercise the packaged installer, CLI and MCP server
+        run: python scripts/smoke_package.py syms_${{ matrix.target }}.*
+      - if: matrix.target == 'darwin_arm64'
+        run: python scripts/check_release_metadata.py syms_darwin_arm64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syms_${{ matrix.target }}
+          path: syms_${{ matrix.target }}.*
 
-      - name: Verify module downloads
-        run: go mod verify
-
-      - name: Build
-        run: go build -o syms .
-
-      - name: Check release metadata
-        run: python3 scripts/check_release_metadata.py
-
-      - name: Test
-        run: go test -race -count=1 -timeout 60s ./...
-
-      - name: Vet
-        run: go vet ./...
+  test:
+    needs: native
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every native package to pass
+        env:
+          NATIVE_RESULT: ${{ needs.native.result }}
+        run: test "$NATIVE_RESULT" = success

@@ -4,6 +4,8 @@ A fast, polyglot source code intelligence CLI. Extract symbols, parse imports, t
 
 No language server required. No build step for your projects. Just point it at your code.
 
+`symbols` is stateless and index-free: every command reads the working tree as it exists now. It is designed for exact structural checks in local workflows, automation, and CI—not as a persistent semantic knowledge graph.
+
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![MCPAmpel](https://img.shields.io/endpoint?url=https://mcpampel.com/badge/Jordan-Horner/symbols.json)](https://mcpampel.com/repo/Jordan-Horner/symbols)
@@ -25,6 +27,7 @@ No language server required. No build step for your projects. Just point it at y
   - [Dependency queries](#dependency-queries)
   - [Impact analysis](#impact-analysis)
   - [Project graph summary](#project-graph-summary)
+  - [Symbol edges](#symbol-edges)
   - [JSON output](#json-output)
   - [Shorthand](#shorthand)
   - [Symbol search](#symbol-search)
@@ -72,42 +75,26 @@ syms dependents server.py     # files that import this file
 syms impact server.py         # full impact analysis (direct + transitive)
 syms graph .                  # project-wide dependency summary
 syms search User              # find symbols by name across a project
+syms refs UserService         # definition + reference edges for a symbol
+syms exports src/             # public/exported symbols only
+syms changed                  # file-level impact of the current git diff
 syms mcp                      # run as MCP server for AI tools
 ```
 
 ## Install
 
-### Option 1: Build from source
+Download the archive for your OS and processor from the [GitHub release](https://github.com/Jordan-Horner/symbols/releases). The companion installer is available in builds from this branch and releases starting with v1.0.4. Extract the archive, open a terminal in the extracted folder, and run the command for each client you use.
 
-```sh
-git clone https://github.com/Jordan-Horner/symbols.git
-cd symbols
-go build -o syms .
-sudo mv syms /usr/local/bin/
-```
+| Client | macOS or Linux | Windows PowerShell |
+|---|---|---|
+| Codex | `./syms install codex` | `.\syms.exe install codex` |
+| Claude Code | `./syms install claude` | `.\syms.exe install claude` |
 
-**Requirements:** Go 1.26+
+The installer copies the executable into `~/.local/share/syms/bin` and installs a personal `syms-first` skill. Start a new agent session. The skill provides the absolute executable path, so the agent can run syms without a PATH change or MCP configuration. To use the CLI yourself, add that bin directory to PATH. You can also register the installed executable as an MCP server using the commands below.
 
-### Option 2: Direct installation (Linux/macOS)
+The skill directs both clients to read project docs, use syms against the working tree, and escalate unresolved call-path or symbol-impact questions to GitNexus when a current index is available. If GitNexus is unavailable, the agent checks the relevant source. MCP clients receive the same guidance at initialization.
 
-```sh
-# Install directly to /usr/local/bin
-curl -L https://github.com/Jordan-Horner/symbols/releases/latest/download/syms-$(uname -s)-$(uname -m) -o /usr/local/bin/syms
-chmod +x /usr/local/bin/syms
-```
-
-### Option 3: Homebrew (macOS)
-
-```sh
-brew tap Jordan-Horner/tap
-brew install syms
-```
-
-### Verify installation
-
-```sh
-syms --version
-```
+To build from source, install Go (see `go.mod`) and a C/C++ toolchain. With CGO enabled, run `go build -o syms .` on macOS/Linux or `go build -o syms.exe .` on Windows. Then use the corresponding install command above.
 
 ## Language support
 
@@ -174,6 +161,28 @@ syms list --filter class --filter function src/
   def __init__(self, config)  # line 15
   async def start(self)  # line 34
   def shutdown(self)  # line 78
+```
+
+**JSON ranges output (opt-in with `--ranges`):**
+
+```json
+[
+  {
+    "file": "/path/to/app.py",
+    "lines": 245,
+    "symbols": [
+      {
+        "name": "Application",
+        "kind": "class",
+        "line": 12,
+        "start_line": 12,
+        "end_line": 80,
+        "start_col": 1,
+        "end_col": 2
+      }
+    ]
+  }
+]
 ```
 
 ### Import parsing
@@ -263,6 +272,22 @@ Project dependency graph
     src/config.py <-> src/runner.py
 ```
 
+### Symbol edges
+
+```sh
+# Find definition + reference edges for a symbol
+syms refs UserService
+
+# JSON output
+syms refs --json UserService
+
+# Include definition lines in references list
+syms refs --json --include-definitions UserService
+
+# Include range metadata on definitions
+syms refs --json --ranges UserService
+```
+
 ### JSON output
 
 All commands support `--json` for machine-readable output:
@@ -341,10 +366,16 @@ Exposes all functionality as MCP tools over stdio (JSON-RPC 2.0):
 | `syms_dependents` | Reverse dependencies |
 | `syms_impact` | Impact analysis |
 | `syms_search` | Search symbols by name |
+| `syms_refs` | Definition + reference edges for a symbol |
 | `syms_graph` | Project dependency graph |
+| `syms_exports` | Public/exported symbols |
+| `syms_changed` | File-level impact of current git changes |
+| `syms_flows` / `syms_trace` | Infer project execution flows or trace from one symbol |
+| `syms_communities` / `syms_community` | Group related symbols and inspect a group |
+| `syms_rename` | Preview whole-word replacements. Applying also changes matching comments, strings and unrelated identifiers. Each file is replaced individually. An error reports the point where the operation stopped. |
 
 `syms_list` and `syms_search` accept optional `kinds: string[]` arguments to filter symbol kinds.
-`syms_list` and `syms_search` also accept optional `include_ranges: boolean` for start/end line+column metadata.
+`syms_list` and `syms_search` also accept optional `include_ranges: boolean` for start/end line+column metadata (off by default).
 Tool results are returned in `structuredContent` (not JSON text blobs in `content[].text`).
 
 ### Claude Code setup
@@ -368,25 +399,12 @@ Create `.mcp.json` in your project root:
 
 Commit this file so your team gets the symbols server automatically.
 
-**Global (all projects)**:
+For user-wide MCP registration, substitute the installed executable path printed by the installer. Start a new session after registration.
 
-Create or edit `~/.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "symbols": {
-      "command": "syms",
-      "args": ["mcp"]
-    }
-  }
-}
+```sh
+codex mcp add syms -- "/absolute/path/to/syms" mcp
+claude mcp add --scope user syms -- "/absolute/path/to/syms" mcp
 ```
-
-After configuration:
-1. Restart Claude Code
-2. When prompted, approve the `symbols` MCP server
-3. Claude Code will now have access to code intelligence tools in all your projects
 
 ## How it works
 
@@ -415,7 +433,7 @@ syms deps src/app.py --root /path/to/project
 ## Limitations
 
 - **Convention-based resolution** — dependency resolution uses file path conventions, not compiler/build system integration. TypeScript/JavaScript `paths` from `tsconfig.json`/`jsconfig.json` are supported (including `extends`), but webpack/vite aliases defined outside tsconfig are not.
-- **File-level granularity** — dependencies are traced at the file level (import graph), not at the function or symbol level. There is no call graph.
+- **File-level granularity** — dependencies and impact are intentionally traced at the file level (import graph), not through a semantic call graph. Symbol references are textual whole-word matches.
 - **C/C++ includes** — `#include` parsing and header resolution are not yet implemented. Symbol extraction works, but dependency tracing does not.
 - **Ruby/Scala/Bash** — symbol extraction works via tree-sitter, but import parsing and dependency resolution are not implemented.
 - **Dynamic imports** — Python's `importlib.import_module()`, JavaScript's computed `require()`, and similar dynamic patterns are not detected.

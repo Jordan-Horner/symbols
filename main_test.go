@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -195,5 +196,32 @@ func TestFindProjectRootNoMarker(t *testing.T) {
 	// Should return the dir itself when no marker found
 	if root == "" {
 		t.Error("findProjectRoot returned empty string")
+	}
+}
+
+func TestChangedFilesWithUnicodeAndSpaces(t *testing.T) {
+	root := t.TempDir()
+	repo := exec.Command("git", "init", "-q", root)
+	if out, err := repo.CombinedOutput(); err != nil {
+		t.Fatalf("init: %v %s", err, out)
+	}
+	sub := filepath.Join(root, "nested")
+	file := filepath.Join(sub, " café example.py")
+	if err := os.Mkdir(sub, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("value = 1\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("git", "-C", root, "add", ".")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	files, err := changedSourceFiles(sub, true, "")
+	if err != nil || len(files) != 1 || files[0] != file {
+		t.Fatalf("files=%q err=%v", files, err)
+	}
+	if _, err := changedSourceFiles(root, false, "--invalid"); err == nil {
+		t.Fatal("accepted an option as a revision")
 	}
 }
