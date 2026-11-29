@@ -18,6 +18,9 @@ def smoke(archive):
         home = root / "user home"
         env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
                    CLAUDE_CONFIG_DIR=str(home / ".claude"))
+        if os.name == "nt":
+            # A stock Windows install has no MinGW runtime DLLs on PATH.
+            env["PATH"] = str(Path(env["SystemRoot"]) / "System32")
         for client, config in [("codex", ".agents"), ("claude", ".claude")]:
             for _ in range(2):
                 subprocess.run([exe, "install", client], env=env, check=True)
@@ -29,20 +32,20 @@ def smoke(archive):
         project.mkdir()
         source = project / "sample.py"
         source.write_bytes(b"def hello():\r\n    return 1\r\n")
-        assert "hello" in subprocess.check_output([installed, "exports", source], text=True)
+        assert "hello" in subprocess.check_output([installed, "exports", source], env=env, text=True)
         requests = [
             {"method": "initialize"},
             {"method": "tools/list"},
             {"method": "tools/call", "params": {"name": "syms_refs", "arguments": {"root": str(project), "query": "hello"}}},
         ]
         payload = "".join(json.dumps(dict(req, id=i+1, jsonrpc="2.0")) + "\n" for i, req in enumerate(requests))
-        response = subprocess.run([installed, "mcp"], input=payload, capture_output=True, text=True, check=True, timeout=30)
+        response = subprocess.run([installed, "mcp"], input=payload, env=env, capture_output=True, text=True, check=True, timeout=30)
         init, tools, refs = [json.loads(line)["result"] for line in response.stdout.splitlines()]
         assert "GitNexus" in init["instructions"]
         assert {t["name"] for t in tools["tools"]} == {"syms_" + cmd for cmd in
                 "list exports imports deps dependents impact graph search refs changed flows trace rename communities community".split()}
         assert "sample.py" in json.dumps(refs["structuredContent"])
-        subprocess.run([installed, "rename", "--root", project, "--apply", "hello", "welcome"], check=True)
+        subprocess.run([installed, "rename", "--root", project, "--apply", "hello", "welcome"], env=env, check=True)
         assert source.read_bytes() == b"def welcome():\r\n    return 1\r\n"
 
 

@@ -15,14 +15,14 @@ type tsPathAlias struct {
 
 // ProjectIndex indexes all source files in a project for import resolution.
 type ProjectIndex struct {
-	Root          string
-	GoModule      string
-	tsAliases     []tsPathAlias       // tsconfig.json path aliases
-	byModule      map[string]string   // "engine.routing" → abs path
-	bySlash       map[string]string   // "engine/routing" → abs path
-	byStem        map[string][]string // "routing" → [abs paths]
-	byRelPath     map[string]string   // "engine/routing.py" → abs path
-	allFiles      map[string]bool
+	Root      string
+	GoModule  string
+	tsAliases []tsPathAlias       // tsconfig.json path aliases
+	byModule  map[string]string   // "engine.routing" → abs path
+	bySlash   map[string]string   // "engine/routing" → abs path
+	byStem    map[string][]string // "routing" → [abs paths]
+	byRelPath map[string]string   // "engine/routing.py" → abs path
+	allFiles  map[string]bool
 }
 
 var sourceExts = map[string]bool{
@@ -286,9 +286,10 @@ func (idx *ProjectIndex) resolveTSAlias(specifier string) string {
 				}
 			}
 			// Try index files
-			for _, idx2 := range []string{"/index.ts", "/index.tsx", "/index.js"} {
-				if idx.allFiles[target+idx2] {
-					return target + idx2
+			for _, name := range []string{"index.ts", "index.tsx", "index.js"} {
+				candidate := filepath.Join(target, name)
+				if idx.allFiles[candidate] {
+					return candidate
 				}
 			}
 		}
@@ -396,7 +397,7 @@ func (idx *ProjectIndex) ResolveTS(specifier, fromFile string) string {
 	tsExts := []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".svelte",
 		"/index.ts", "/index.js", "/index.tsx"}
 	for _, ext := range tsExts {
-		candidate := target + ext
+		candidate := target + filepath.FromSlash(ext)
 		if idx.allFiles[candidate] {
 			return candidate
 		}

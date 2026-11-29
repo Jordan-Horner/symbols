@@ -34,7 +34,7 @@ jobs:
         run: |
           test "$(go env GOOS)_$(go env GOARCH)" = "$TARGET"
           if [[ "$TARGET" == windows_* ]]; then
-            go build -trimpath -o syms.exe .
+            go build -trimpath -ldflags="-linkmode external -extldflags -static" -o syms.exe .
             7z a "syms_${TARGET}.zip" syms.exe LICENSE README.md
           else
             go build -trimpath -o syms .
