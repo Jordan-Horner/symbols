@@ -6,17 +6,24 @@
     "url": "https://github.com/Jordan-Horner/symbols",
     "source": "github"
   },
-  "version": "1.0.3",
+  "version": "1.0.4",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/Jordan-Horner/symbols/releases/download/v1.0.3/syms-mcp_darwin_arm64.tar.gz",
-      "version": "1.0.3",
-      "fileSha256": "21450bddfb00ce25484aa63bfaa59ab2ea3a82758dfe67430e9912c5ad6b65e6",
+      "identifier": "https://github.com/Jordan-Horner/symbols/releases/download/v1.0.4/syms_darwin_arm64.tar.gz",
+      "version": "1.0.4",
+      "fileSha256": "b98feb1079315ee4e06d64d12d828cb44dbdc04d7996a00190c52a8487999328",
       "transport": {
         "type": "stdio"
       },
-      "packageArguments": [{"name": "command", "value": "mcp", "isRequired": true, "type": "positional"}],
+      "packageArguments": [
+        {
+          "name": "command",
+          "value": "mcp",
+          "isRequired": true,
+          "type": "positional"
+        }
+      ],
       "environmentVariables": []
     }
   ]
