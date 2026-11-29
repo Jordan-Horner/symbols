@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"os"
 	"os/exec"
@@ -223,5 +224,34 @@ func TestChangedFilesWithUnicodeAndSpaces(t *testing.T) {
 	}
 	if _, err := changedSourceFiles(root, false, "--invalid"); err == nil {
 		t.Fatal("accepted an option as a revision")
+	}
+}
+
+func TestImpactFindsNestedTypeScriptConfig(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, ".git/HEAD", "ref: refs/heads/main\n")
+	for _, config := range []string{"tsconfig.json", "jsconfig.json"} {
+		t.Run(config, func(t *testing.T) {
+			pkg := filepath.Join(root, config+"-package")
+			writeFile(t, pkg, config, `{"compilerOptions":{"baseUrl":".","paths":{"@/*":["src/*"]}}}`)
+			writeFile(t, pkg, "src/schema/index.ts", "export type RecordId = string;\n")
+			writeFile(t, pkg, "src/parse.ts", "import type { RecordId } from '@/schema';\n")
+			target := filepath.Join(pkg, "src/schema/index.ts")
+			graph, detected := buildGraphForFile(target, "")
+			if detected != pkg {
+				t.Fatalf("detected root = %q, want %q", detected, pkg)
+			}
+			if impact := graph.Impact(target); len(impact.Direct) != 1 || impact.Direct[0] != "src/parse.ts" {
+				t.Fatalf("impact = %+v, want src/parse.ts as direct importer", impact)
+			}
+			payload, err := json.Marshal(map[string]string{"file": target})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := handleImpact(payload)
+			if impact, ok := result.StructuredContent.(ImpactResult); !ok || len(impact.Direct) != 1 || impact.Direct[0] != "src/parse.ts" {
+				t.Fatalf("MCP impact = %+v", result)
+			}
+		})
 	}
 }

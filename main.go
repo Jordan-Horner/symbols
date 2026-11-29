@@ -104,7 +104,7 @@ func findProjectRoot(start string) string {
 	}
 	current := abs
 	for {
-		for _, marker := range []string{".git", "package.json", "pyproject.toml"} {
+		for _, marker := range []string{".git", "package.json", "pyproject.toml", "tsconfig.json", "jsconfig.json"} {
 			if _, err := os.Stat(filepath.Join(current, marker)); err == nil {
 				return current
 			}
