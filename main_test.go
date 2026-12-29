@@ -6,8 +6,42 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestGlobalHelp(t *testing.T) {
+	// Run main in a child so we can also check the exit status.
+	if os.Getenv("SYMS_TEST_RUN_HELP") == "1" {
+		os.Args = append([]string{"syms"}, flag.Args()...)
+		main()
+		os.Exit(0)
+	}
+
+	run := func(wantExit int, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestGlobalHelp$", "--"}, args...)...)
+		cmd.Env = append(os.Environ(), "SYMS_TEST_RUN_HELP=1")
+		out, err := cmd.CombinedOutput()
+		if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != wantExit {
+			t.Fatalf("syms %v: want exit %d, got %v: %s", args, wantExit, err, out)
+		}
+		return string(out)
+	}
+
+	usage := run(1)
+	if !strings.HasPrefix(usage, "Usage: syms <command>") {
+		t.Fatalf("expected top-level usage, got %q", usage)
+	}
+	for _, arg := range []string{"-h", "--help"} {
+		if got := run(0, arg); got != usage {
+			t.Errorf("syms %s: expected top-level usage, got %q", arg, got)
+		}
+	}
+	if got := run(0, "list", "--help"); !strings.Contains(got, "Usage: syms list ") {
+		t.Errorf("expected list usage, got %q", got)
+	}
+}
 
 func TestParseFlags(t *testing.T) {
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)

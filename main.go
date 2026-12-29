@@ -878,10 +878,11 @@ func main() {
 		}
 	}
 
-	if len(args) == 0 {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Println("Usage: syms <command> [options] [args]")
 		fmt.Println()
 		fmt.Println("Options:")
+		fmt.Println("  -h, --help     Show this help and exit")
 		fmt.Println("  -v, --version  Print version information and exit")
 		fmt.Println()
 		fmt.Println("Commands:")
@@ -903,7 +904,10 @@ func main() {
 		fmt.Println("  install      Install syms and its exploration skill for codex or claude")
 		fmt.Println("  mcp          Run as MCP server (stdio)")
 
-		os.Exit(1)
+		if len(args) == 0 {
+			os.Exit(1)
+		}
+		return
 	}
 
 	// Backward compat: if first non-flag arg isn't a subcommand, inject "list"
