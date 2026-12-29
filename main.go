@@ -432,6 +432,18 @@ func cmdGraph(args []string) {
 
 func cmdSearch(args []string) {
 	fs := flag.NewFlagSet("search", flag.ExitOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "syms search - Search for symbols by name across a project")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Usage: syms search [--root DIR] [--json] [--pretty] [--ranges] [--filter KIND[,KIND...]] <query>")
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Flags:")
+		fs.PrintDefaults()
+		fmt.Fprintln(os.Stderr, "")
+		fmt.Fprintln(os.Stderr, "Examples:")
+		fmt.Fprintln(os.Stderr, "  syms search --filter class User")
+		fmt.Fprintln(os.Stderr, "  syms search --filter class,function User")
+	}
 	root := fs.String("root", "", "Project root (auto-detected if omitted)")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	pretty := fs.Bool("pretty", false, "Pretty-print JSON output (with --json)")
@@ -441,7 +453,7 @@ func cmdSearch(args []string) {
 	positional := parseFlags(args, fs)
 
 	if len(positional) == 0 {
-		fmt.Fprintln(os.Stderr, "Usage: syms search [--root DIR] [--json] [--pretty] [--ranges] [--filter KIND[,KIND...]] <query>")
+		fs.Usage()
 		os.Exit(1)
 	}
 	query := positional[0]
