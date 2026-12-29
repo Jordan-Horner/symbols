@@ -2,7 +2,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -206,5 +208,28 @@ func TestFormatSearchTextEmpty(t *testing.T) {
 	out := FormatSearchText(nil, "missing")
 	if out == "" {
 		t.Error("expected non-empty output for no results")
+	}
+}
+
+func TestSearchHelp(t *testing.T) {
+	// The search FlagSet exits the process after printing help.
+	if os.Getenv("SYMS_TEST_SEARCH_HELP") == "1" {
+		cmdSearch([]string{"--help"})
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSearchHelp$")
+	cmd.Env = append(os.Environ(), "SYMS_TEST_SEARCH_HELP=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("search --help: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"syms search - Search for symbols by name", "Usage: syms search ", "<query>",
+		"Flags:", "Filter symbols by kind", "Examples:",
+		"syms search --filter class User", "syms search --filter class,function User",
+	} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("search help missing %q:\n%s", want, out)
+		}
 	}
 }
